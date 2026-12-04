@@ -61,16 +61,25 @@
       throw new Error("Could not reach the Anime Characters Database API");
     }
 
+    // exact match first (skips "Monkey D. Luffy (young)"), then partial match
+    const pickFrom = (results, pick) =>
+      results.find(c => c.name.toLowerCase() === pick.match)
+      || results.find(c => c.name.toLowerCase().includes(pick.match));
+
     async function loadCharacters() {
-      const list = [];
-      for (const pick of PICKS) {
-        const results = await searchCharacters(pick.search);
-        // exact match first (skips "Monkey D. Luffy (young)"), then partial match
-        const found = results.find(c => c.name.toLowerCase() === pick.match)
-                   || results.find(c => c.name.toLowerCase().includes(pick.match));
-        if (found) list.push(found);
+      try {
+        // 1. Live data from the Anime Characters Database API
+        const list = [];
+        for (const pick of PICKS) {
+          const found = pickFrom(await searchCharacters(pick.search), pick);
+          if (found) list.push(found);
+        }
+        return { list, live: true };
+      } catch (e) {
+        // 2. Backup: saved copy of the same API results (data/characters.json)
+        const saved = (await (await fetch("data/characters.json")).json()).search_results;
+        return { list: PICKS.map(p => pickFrom(saved, p)).filter(Boolean), live: false };
       }
-      return list;
     }
 
     function render(list) {
@@ -97,7 +106,12 @@
     }
 
     loadCharacters()
-      .then(list => { document.getElementById("status").remove(); render(list); })
+      .then(({ list, live }) => {
+        document.getElementById("status").outerHTML = live
+          ? `<p class="text-center text-sm text-emerald-400 mb-6">● Live data from the Anime Characters Database API</p>`
+          : `<p class="text-center text-sm text-amber-400 mb-6">● Live API unavailable — showing saved API data</p>`;
+        render(list);
+      })
       .catch(err => {
         document.getElementById("status").innerHTML =
           `<div class="rounded-lg bg-red-500/15 border border-red-500 px-4 py-3 text-red-300">${err.message}</div>`;
