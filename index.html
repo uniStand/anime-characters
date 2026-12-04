@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Top 3 Anime Characters | Kevin Lemus</title>
+  <!-- CSS Framework: Tailwind CSS v4 (browser build, no compile step needed on Vercel) -->
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-slate-950 via-indigo-950 to-slate-900 text-slate-100 flex flex-col">
+
+  <nav class="bg-slate-900/80 backdrop-blur border-b border-cyan-500/20 shadow-lg">
+    <div class="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
+      <span class="text-xl font-bold tracking-tight">Anime Character <span class="text-cyan-400">Showcase</span></span>
+      <span class="text-sm text-slate-400">Created by <strong class="text-slate-100">Kevin Lemus</strong></span>
+    </div>
+  </nav>
+
+  <main class="flex-1 max-w-6xl w-full mx-auto px-6 py-14">
+    <div class="text-center mb-12">
+      <h1 class="text-4xl md:text-5xl font-extrabold tracking-tight">My Top 3 Anime Characters</h1>
+      <h2 class="mt-3 text-lg font-semibold text-cyan-400">Created by Kevin Lemus with the help of Claude</h2>
+      <p class="mt-2 text-slate-400">Data from the Anime Characters Database API &middot; Styled with <strong class="text-slate-200">Tailwind CSS</strong></p>
+    </div>
+
+    <div id="status" class="flex flex-col items-center gap-3 text-slate-400">
+      <div class="h-10 w-10 rounded-full border-4 border-cyan-400 border-t-transparent animate-spin"></div>
+      <p>Loading characters…</p>
+    </div>
+
+    <div id="characters" class="grid gap-8 sm:grid-cols-2 lg:grid-cols-3"></div>
+  </main>
+
+  <footer class="text-center text-sm text-slate-500 py-6 border-t border-slate-800">
+    &copy; 2026 Kevin Lemus &middot; Data provided by
+    <a class="text-cyan-400 hover:underline" href="https://www.animecharactersdatabase.com/index.php" target="_blank">Anime Characters Database</a>
+  </footer>
+
+  <script>
+    const ACDB = "https://www.animecharactersdatabase.com";
+
+    // My 3 picks: what to search for + text to match in the returned name
+    const PICKS = [
+      { search: "Luffy",   match: "monkey d. luffy" },   // One Piece
+      { search: "Leorio",  match: "leorio" },            // Hunter x Hunter
+      { search: "Okkotsu", match: "okkotsu" }            // Jujutsu Kaisen
+    ];
+
+    // The API has no CORS header, so try: 1) my Vercel function /api/characters, 2) a direct call
+    async function searchCharacters(q) {
+      const urls = [
+        `/api/characters?character_q=${encodeURIComponent(q)}`,
+        `${ACDB}/api_series_characters.php?character_q=${encodeURIComponent(q)}`
+      ];
+      for (const url of urls) {
+        try {
+          const res = await fetch(url);
+          if (res.ok) return (await res.json()).search_results || [];
+        } catch (e) { /* try the next URL */ }
+      }
+      throw new Error("Could not reach the Anime Characters Database API");
+    }
+
+    async function loadCharacters() {
+      const list = [];
+      for (const pick of PICKS) {
+        const results = await searchCharacters(pick.search);
+        // exact match first (skips "Monkey D. Luffy (young)"), then partial match
+        const found = results.find(c => c.name.toLowerCase() === pick.match)
+                   || results.find(c => c.name.toLowerCase().includes(pick.match));
+        if (found) list.push(found);
+      }
+      return list;
+    }
+
+    function render(list) {
+      document.getElementById("characters").innerHTML = list.map(c => `
+        <article class="group flex flex-col rounded-2xl overflow-hidden bg-slate-900/70 ring-1 ring-cyan-500/30 shadow-xl shadow-cyan-500/10 transition duration-300 hover:-translate-y-2 hover:ring-cyan-400">
+          <div class="bg-slate-950 p-4 flex justify-center">
+            <img src="${c.character_image}" referrerpolicy="no-referrer" alt="${c.name}"
+                 class="h-72 object-contain transition duration-300 group-hover:scale-105">
+          </div>
+          <div class="flex-1 p-6">
+            <h3 class="text-2xl font-bold">${c.name}</h3>
+            <p class="mt-1 font-medium text-cyan-400">${c.anime_name}</p>
+            <p class="mt-3 text-sm text-slate-400">${c.desc}</p>
+            <div class="mt-4 flex flex-wrap gap-2">
+              <span class="rounded-full bg-indigo-600 px-3 py-1 text-xs font-semibold">${c.gender}</span>
+              <span class="rounded-full bg-slate-700 px-3 py-1 text-xs font-semibold">Character ID ${c.id}</span>
+            </div>
+          </div>
+          <a href="${ACDB}/characters.php?id=${c.id}" target="_blank"
+             class="m-6 mt-0 rounded-lg border border-cyan-400 py-2 text-center text-sm font-semibold text-cyan-400 transition hover:bg-cyan-400 hover:text-slate-900">
+            View on ACDB
+          </a>
+        </article>`).join("");
+    }
+
+    loadCharacters()
+      .then(list => { document.getElementById("status").remove(); render(list); })
+      .catch(err => {
+        document.getElementById("status").innerHTML =
+          `<div class="rounded-lg bg-red-500/15 border border-red-500 px-4 py-3 text-red-300">${err.message}</div>`;
+      });
+  </script>
+</body>
+</html>

@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Anime Characters SPA (Vue.js) | Kevin Lemus</title>
+  <!-- CSS Framework: Tailwind CSS v4 (browser build) -->
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <!-- JS Framework: Vue 3 + Vue Router 4 -->
+  <script src="https://cdn.jsdelivr.net/npm/vue@3.4.38/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/vue-router@4.4.3/dist/vue-router.global.prod.js"></script>
+  <style>
+    [v-cloak] { display: none; }
+    .router-link-exact-active { color: #22d3ee; border-bottom: 2px solid #22d3ee; }
+  </style>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-slate-950 via-indigo-950 to-slate-900 text-slate-100">
+  <div id="app" v-cloak class="min-h-screen flex flex-col">
+    <nav class="bg-slate-900/80 backdrop-blur border-b border-cyan-500/20 shadow-lg sticky top-0 z-10">
+      <div class="max-w-6xl mx-auto px-6 py-4 flex flex-wrap items-center gap-6">
+        <router-link to="/" class="text-xl font-bold tracking-tight">Anime <span class="text-cyan-400">SPA</span></router-link>
+        <div class="flex gap-5 text-sm font-medium text-slate-300">
+          <router-link to="/" class="pb-1 hover:text-cyan-300">Home</router-link>
+          <router-link to="/characters" class="pb-1 hover:text-cyan-300">Top 3</router-link>
+          <router-link to="/search" class="pb-1 hover:text-cyan-300">Search</router-link>
+          <router-link to="/about" class="pb-1 hover:text-cyan-300">About</router-link>
+        </div>
+        <span class="ml-auto text-sm text-slate-400">Created by <strong class="text-slate-100">Kevin Lemus</strong></span>
+      </div>
+    </nav>
+
+    <header class="text-center pt-8">
+      <h2 class="text-lg font-semibold text-cyan-400">Created by Kevin Lemus with the help of Claude</h2>
+    </header>
+
+    <main class="flex-1 max-w-6xl w-full mx-auto px-6 py-10">
+      <router-view></router-view>
+    </main>
+
+    <footer class="text-center text-sm text-slate-500 py-6 border-t border-slate-800">
+      &copy; 2026 Kevin Lemus &middot; Built with Vue.js 3 + Tailwind CSS &middot; Data from
+      <a class="text-cyan-400 hover:underline" href="https://www.animecharactersdatabase.com/index.php" target="_blank">Anime Characters Database</a>
+    </footer>
+  </div>
+
+  <script>
+    const { createApp, ref, onMounted } = Vue;
+    const { createRouter, createWebHashHistory } = VueRouter;
+
+    /* ---------- Data layer (Anime Characters Database API) ---------- */
+    const ACDB = "https://www.animecharactersdatabase.com";
+    const PICKS = [
+      { search: "Luffy",   match: "monkey d. luffy" },   // One Piece
+      { search: "Leorio",  match: "leorio" },            // Hunter x Hunter
+      { search: "Okkotsu", match: "okkotsu" }            // Jujutsu Kaisen
+    ];
+
+    // API has no CORS header → try my Vercel function /api/characters first, then a direct call
+    async function searchCharacters(q) {
+      const urls = [
+        `/api/characters?character_q=${encodeURIComponent(q)}`,
+        `${ACDB}/api_series_characters.php?character_q=${encodeURIComponent(q)}`
+      ];
+      for (const url of urls) {
+        try {
+          const res = await fetch(url);
+          if (res.ok) return (await res.json()).search_results || [];
+        } catch (e) { /* try the next URL */ }
+      }
+      throw new Error("Could not reach the Anime Characters Database API");
+    }
+
+    let topCache = null;   // so switching pages doesn't re-fetch
+    async function getTop3() {
+      if (topCache) return topCache;
+      const list = [];
+      for (const pick of PICKS) {
+        const results = await searchCharacters(pick.search);
+        const found = results.find(c => c.name.toLowerCase() === pick.match)
+                   || results.find(c => c.name.toLowerCase().includes(pick.match));
+        if (found) list.push(found);
+      }
+      return (topCache = list);
+    }
+
+    /* ---------- Reusable components ---------- */
+    const Spinner = {
+      template: `
+        <div class="flex flex-col items-center gap-3 text-slate-400">
+          <div class="h-10 w-10 rounded-full border-4 border-cyan-400 border-t-transparent animate-spin"></div>
+          <p>Loading…</p>
+        </div>`
+    };
+
+    const CharacterCard = {
+      props: ["c"],
+      setup() { return { ACDB }; },
+      template: `
+        <article class="group flex flex-col h-full rounded-2xl overflow-hidden bg-slate-900/70 ring-1 ring-cyan-500/30 shadow-xl shadow-cyan-500/10 transition duration-300 hover:-translate-y-2 hover:ring-cyan-400">
+          <div class="bg-slate-950 p-4 flex justify-center">
+            <img :src="c.character_image" referrerpolicy="no-referrer" :alt="c.name"
+                 class="h-72 object-contain transition duration-300 group-hover:scale-105">
+          </div>
+          <div class="flex-1 p-6">
+            <h3 class="text-2xl font-bold">{{ c.name }}</h3>
+            <p class="mt-1 font-medium text-cyan-400">{{ c.anime_name }}</p>
+            <p class="mt-3 text-sm text-slate-400">{{ c.desc }}</p>
+            <div class="mt-4 flex flex-wrap gap-2">
+              <span class="rounded-full bg-indigo-600 px-3 py-1 text-xs font-semibold">{{ c.gender }}</span>
+              <span class="rounded-full bg-slate-700 px-3 py-1 text-xs font-semibold">Character ID {{ c.id }}</span>
+            </div>
+          </div>
+          <a :href="ACDB + '/characters.php?id=' + c.id" target="_blank"
+             class="m-6 mt-0 rounded-lg border border-cyan-400 py-2 text-center text-sm font-semibold text-cyan-400 transition hover:bg-cyan-400 hover:text-slate-900">
+            View on ACDB
+          </a>
+        </article>`
+    };
+
+    const ErrorBox = {
+      props: ["msg"],
+      template: `<div class="rounded-lg bg-red-500/15 border border-red-500 px-4 py-3 text-red-300">{{ msg }}</div>`
+    };
+
+    /* ---------- Views (pages) ---------- */
+    const Home = {
+      template: `
+        <section class="text-center py-12">
+          <h1 class="text-4xl md:text-6xl font-extrabold tracking-tight">Welcome to Kevin's <span class="text-cyan-400">Anime SPA</span></h1>
+          <p class="mt-6 max-w-2xl mx-auto text-lg text-slate-400">
+            A single-page application built with <strong class="text-slate-200">Vue.js 3</strong> and
+            <strong class="text-slate-200">Vue Router</strong>, styled with <strong class="text-slate-200">Tailwind CSS</strong>,
+            using live data from the Anime Characters Database.
+          </p>
+          <div class="mt-10 flex flex-wrap justify-center gap-4">
+            <router-link to="/characters" class="rounded-lg bg-cyan-400 px-6 py-3 font-semibold text-slate-900 shadow-lg shadow-cyan-500/30 transition hover:bg-cyan-300">See My Top 3 Characters</router-link>
+            <router-link to="/search" class="rounded-lg border border-slate-400 px-6 py-3 font-semibold transition hover:bg-slate-100 hover:text-slate-900">Search Characters</router-link>
+          </div>
+        </section>`
+    };
+
+    const Characters = {
+      components: { CharacterCard, Spinner, ErrorBox },
+      setup() {
+        const list = ref([]), loading = ref(true), error = ref("");
+        onMounted(async () => {
+          try { list.value = await getTop3(); }
+          catch (e) { error.value = e.message; }
+          finally { loading.value = false; }
+        });
+        return { list, loading, error };
+      },
+      template: `
+        <section>
+          <div class="text-center mb-12">
+            <h1 class="text-4xl md:text-5xl font-extrabold tracking-tight">My Top 3 Anime Characters</h1>
+            <p class="mt-3 text-slate-400">Monkey D. Luffy &middot; Leorio Paladinight &middot; Yuta Okkotsu</p>
+          </div>
+          <spinner v-if="loading"></spinner>
+          <error-box v-else-if="error" :msg="error"></error-box>
+          <div v-else class="grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
+            <character-card v-for="c in list" :key="c.id" :c="c"></character-card>
+          </div>
+        </section>`
+    };
+
+    const Search = {
+      components: { CharacterCard, Spinner, ErrorBox },
+      setup() {
+        const q = ref(""), list = ref([]), loading = ref(false), error = ref(""), searched = ref(false);
+        async function run() {
+          if (!q.value.trim()) return;
+          loading.value = true; error.value = ""; searched.value = true;
+          try { list.value = (await searchCharacters(q.value.trim())).slice(0, 12); }
+          catch (e) { error.value = e.message; list.value = []; }
+          finally { loading.value = false; }
+        }
+        return { q, list, loading, error, searched, run };
+      },
+      template: `
+        <section>
+          <h1 class="text-4xl font-extrabold tracking-tight text-center mb-8">Search Any Character</h1>
+          <form @submit.prevent="run" class="mx-auto mb-12 flex max-w-lg overflow-hidden rounded-lg ring-1 ring-slate-600 focus-within:ring-cyan-400">
+            <input v-model="q" placeholder="e.g. Gojo, Zoro, Killua"
+                   class="flex-1 bg-slate-900 px-4 py-3 text-slate-100 placeholder-slate-500 outline-none">
+            <button class="bg-cyan-400 px-6 font-semibold text-slate-900 transition hover:bg-cyan-300">Search</button>
+          </form>
+          <spinner v-if="loading"></spinner>
+          <error-box v-else-if="error" :msg="error"></error-box>
+          <p v-else-if="searched && !list.length" class="text-center text-slate-400">No characters found.</p>
+          <div v-else class="grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
+            <character-card v-for="c in list" :key="c.id" :c="c"></character-card>
+          </div>
+        </section>`
+    };
+
+    const About = {
+      template: `
+        <section class="max-w-2xl mx-auto">
+          <h1 class="text-4xl font-extrabold tracking-tight mb-8">About This Project</h1>
+          <dl class="divide-y divide-slate-700 rounded-xl bg-slate-900/70 ring-1 ring-slate-700">
+            <div class="flex gap-4 p-4"><dt class="w-40 font-semibold text-cyan-400">Author</dt><dd>Kevin Lemus</dd></div>
+            <div class="flex gap-4 p-4"><dt class="w-40 font-semibold text-cyan-400">JS Framework</dt><dd>Vue.js 3 with Vue Router 4 (hash routing)</dd></div>
+            <div class="flex gap-4 p-4"><dt class="w-40 font-semibold text-cyan-400">CSS Framework</dt><dd>Tailwind CSS v4</dd></div>
+            <div class="flex gap-4 p-4"><dt class="w-40 font-semibold text-cyan-400">API</dt><dd>Anime Characters Database, via a Vercel serverless function</dd></div>
+            <div class="flex gap-4 p-4"><dt class="w-40 font-semibold text-cyan-400">Hosting</dt><dd>Vercel</dd></div>
+          </dl>
+        </section>`
+    };
+
+    /* ---------- Router + App ---------- */
+    const router = createRouter({
+      history: createWebHashHistory(),
+      routes: [
+        { path: "/", component: Home },
+        { path: "/characters", component: Characters },
+        { path: "/search", component: Search },
+        { path: "/about", component: About }
+      ]
+    });
+
+    createApp({}).use(router).mount("#app");
+  </script>
+</body>
+</html>
