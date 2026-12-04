@@ -70,17 +70,27 @@
       throw new Error("Could not reach the Anime Characters Database API");
     }
 
+    // exact match first (skips "Monkey D. Luffy (young)"), then partial match
+    const pickFrom = (results, pick) =>
+      results.find(c => c.name.toLowerCase() === pick.match)
+      || results.find(c => c.name.toLowerCase().includes(pick.match));
+
     let topCache = null;   // so switching pages doesn't re-fetch
     async function getTop3() {
       if (topCache) return topCache;
-      const list = [];
-      for (const pick of PICKS) {
-        const results = await searchCharacters(pick.search);
-        const found = results.find(c => c.name.toLowerCase() === pick.match)
-                   || results.find(c => c.name.toLowerCase().includes(pick.match));
-        if (found) list.push(found);
+      try {
+        // 1. Live data from the Anime Characters Database API
+        const list = [];
+        for (const pick of PICKS) {
+          const found = pickFrom(await searchCharacters(pick.search), pick);
+          if (found) list.push(found);
+        }
+        return (topCache = { list, live: true });
+      } catch (e) {
+        // 2. Backup: saved copy of the same API results (data/characters.json)
+        const saved = (await (await fetch("data/characters.json")).json()).search_results;
+        return (topCache = { list: PICKS.map(p => pickFrom(saved, p)).filter(Boolean), live: false });
       }
-      return (topCache = list);
     }
 
     /* ---------- Reusable components ---------- */
@@ -142,19 +152,22 @@
     const Characters = {
       components: { CharacterCard, Spinner, ErrorBox },
       setup() {
-        const list = ref([]), loading = ref(true), error = ref("");
+        const list = ref([]), loading = ref(true), error = ref(""), live = ref(true);
         onMounted(async () => {
-          try { list.value = await getTop3(); }
+          try { const r = await getTop3(); list.value = r.list; live.value = r.live; }
           catch (e) { error.value = e.message; }
           finally { loading.value = false; }
         });
-        return { list, loading, error };
+        return { list, loading, error, live };
       },
       template: `
         <section>
           <div class="text-center mb-12">
             <h1 class="text-4xl md:text-5xl font-extrabold tracking-tight">My Top 3 Anime Characters</h1>
             <p class="mt-3 text-slate-400">Monkey D. Luffy &middot; Leorio Paladinight &middot; Yuta Okkotsu</p>
+            <p v-if="!loading && !error" class="mt-2 text-sm" :class="live ? 'text-emerald-400' : 'text-amber-400'">
+              ● {{ live ? 'Live data from the Anime Characters Database API' : 'Live API unavailable — showing saved API data' }}
+            </p>
           </div>
           <spinner v-if="loading"></spinner>
           <error-box v-else-if="error" :msg="error"></error-box>
